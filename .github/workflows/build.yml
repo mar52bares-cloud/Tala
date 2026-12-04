@@ -1,0 +1,47 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project if needed
+        run: |
+          if [ -z "$(find . -name settings.gradle | head -n 1)" ]; then
+            ZIP=$(find . -maxdepth 2 -name '*.zip' | head -n 1)
+            if [ -z "$ZIP" ]; then
+              echo "No project files or zip found in the repository"
+              exit 1
+            fi
+            unzip -q -o "$ZIP" -d project
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Accept Android licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        run: |
+          DIR=$(dirname "$(find . -name settings.gradle | head -n 1)")
+          cd "$DIR"
+          gradle assembleDebug --no-daemon
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShamsiClock-APK
+          path: out/app-debug.apk
